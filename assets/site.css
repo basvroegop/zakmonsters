@@ -470,9 +470,12 @@ hr { border: 0; border-top: 1px solid var(--vlak-rand); margin: 2rem 0; }
   margin-bottom: .25rem;
 }
 .beschrijvingen dd { margin: 0; }
+/* Twee rijen: Gen 1 (Rood/Blauw, Geel) en daaronder Gen 2 (Kristal, Goud, Zilver). */
+.beschrijvingen + .beschrijvingen { margin-top: 1.1rem; }
 @media (min-width: 760px) {
-  /* Naast elkaar zolang er ruimte is: dan lees je de drie verhalen in één oogopslag. */
+  /* Naast elkaar zolang er ruimte is: dan lees je de verhalen van één rij in één oogopslag. */
   .beschrijvingen { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.5rem; }
+  .beschrijvingen + .beschrijvingen { margin-top: 1.5rem; }
 }
 /* Typetags in de kleur van hun type: ijs lichtblauw, vuur rood. De kleur hangt aan het type-id
    uit het spel (`type--ice`), niet aan de vertaalde naam — die mag herzien worden zonder dat de

@@ -308,15 +308,20 @@ function detailHtml(s) {
   const soortregel = kopregel.length
     ? `<p class="dexsoort">${kopregel.join('<span class="scheiding" aria-hidden="true">·</span>')}</p>`
     : '';
-  const beschrijving = dexen.length
-    ? `<dl class="beschrijvingen">${dexen.map((d) => `
+  // Net als de knoppen onder de sprite: Rood/Blauw en Geel op één rij, Kristal, Goud en Zilver
+  // daaronder.
+  const gen1Sleutels = new Set(bronnen().filter((b) => b.generatie === 1).map((b) => b.sleutel));
+  const dexRijen = [
+    dexen.filter((d) => gen1Sleutels.has(d.sleutel)),
+    dexen.filter((d) => !gen1Sleutels.has(d.sleutel)),
+  ].filter((rij) => rij.length);
+  const beschrijving = dexRijen.map((rij) => `<dl class="beschrijvingen">${rij.map((d) => `
           <div class="beschrijving">
             <dt>${esc(d.label)}${categorieën.length > 1 && d.categorie ? ` <span class="dexmeta">${esc(d.categorie)}</span>` : ''}${
               maten.length > 1 && maatTekst(d) ? ` <span class="dexmeta">${esc(maatTekst(d))}</span>` : ''}</dt>
             <dd>${esc(d.tekst)}</dd>
           </div>`).join('')}
-       </dl>`
-    : '';
+       </dl>`).join('');
 
   // Heet dit beestje in de andere uitvoering anders, dan staat die naam er grijs achter:
   // VENUSAUR (VENUSAURUS). Welke van de twee vooraan staat, hangt af van de uitvoering die je
