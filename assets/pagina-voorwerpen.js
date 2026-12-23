@@ -22,7 +22,8 @@ let seAan = seActief();
 // eigen prijzen, winkels en vindplaatsen — en TM01 is daar een andere TM.
 let versieSleutel = versieKeuze();
 const actief = () => actieveVersie(dex, 'voorwerpen', versieSleutel);
-const isGen1 = () => actief().generatie === 1;
+// Alleen Kristal heeft een Speciale Editie; bij de andere spellen hoort die knop er niet.
+const isAnder = () => !actief().hoofd;
 
 // Wat er van dit voorwerp getoond wordt: de gewone uitvoering, of die van de editie waar hij
 // eigen namen heeft.
@@ -105,7 +106,7 @@ function detailHtml(voorwerp) {
   const teKrijgen = plekken.filter((p) => p.soort === 'gekregen');
   // Alleen een knopje als deze editie voor dít voorwerp ook echt iets anders schrijft — en alleen
   // bij Kristal: de Speciale Editie is een uitvoering van Kristal.
-  const wissel = dex.seNamen && voorwerp.se && !isGen1() ? `<div class="wissel wissel--klein" role="tablist"
+  const wissel = dex.seNamen && voorwerp.se && !isAnder() ? `<div class="wissel wissel--klein" role="tablist"
       aria-label="Uitvoering">
       <button class="wisselknop${seAan ? '' : ' is-actief'}" data-se="0" role="tab"
         aria-selected="${!seAan}">${esc(dex.spel)}</button>
@@ -189,7 +190,7 @@ function teken() {
     // staat), dan zeggen we dat — met de knoppen erbij, zodat je terug kunt.
     $('pagina').innerHTML = voorwerp ? detailHtml(voorwerp)
       : `<a class="terug" href="voorwerpen.html">← Alle voorwerpen</a>
-         <div class="fout-blok"><h1>Niet gevonden</h1><p>${isGen1()
+         <div class="fout-blok"><h1>Niet gevonden</h1><p>${isAnder()
           ? `Dit voorwerp bestaat niet in ${esc(actief().label)}.` : 'Dit voorwerp staat niet in de lijst.'}</p>
           ${versieKnoppen(dex, actief().sleutel)}</div>`;
     document.title = voorwerp ? `${voorwerp.naam} — Voorwerpen` : 'Voorwerpen';

@@ -58,7 +58,9 @@ function lijstHtml(zoek) {
 function monsterlijst(wie, metLevel) {
   if (!wie || !wie.length) return '';
   const v = actief();
-  const bron = v.generatie === 1 ? bronnenVan(dex).find((b) => b.sleutel === v.sleutel) : null;
+  // Het plaatje uit het gekozen spel: bij Goud/Zilver dat van Goud óf Zilver, wat je koos.
+  const spriteSleutel = (v.bron.sleutels || []).includes(versieSleutel) ? versieSleutel : v.sleutel;
+  const bron = v.hoofd ? null : bronnenVan(dex).find((b) => b.sleutel === spriteSleutel);
   return `<div class="dexlijst">${wie.map((m) => {
     const soort = dex && dex.soorten.find((s) => s.nr === m.nr);
     if (!soort) return `<a class="dexknop" href="pokedex.html?nr=${m.nr}"><span class="dexregel">
@@ -90,7 +92,7 @@ function detailHtml(a) {
 
   // Wisselen van uitvoering: de aanval heet in beide hetzelfde, de soorten eronder niet. Alleen
   // bij Kristal: de Speciale Editie is een uitvoering van Kristal, niet van Rood/Blauw.
-  const wissel = dex && dex.seNamen && actief().generatie !== 1 ? `<div class="wissel wissel--klein" role="tablist"
+  const wissel = dex && dex.seNamen && actief().hoofd ? `<div class="wissel wissel--klein" role="tablist"
       aria-label="Uitvoering">
       <button class="wisselknop${seAan ? '' : ' is-actief'}" data-se="0" role="tab"
         aria-selected="${!seAan}">${esc(dex.spel)}</button>
@@ -137,7 +139,7 @@ function teken() {
     // dan zeggen we dat — met de knoppen erbij, zodat je terug kunt.
     $('pagina').innerHTML = aanval ? detailHtml(aanval)
       : `<a class="terug" href="aanvallen.html">← Alle aanvallen</a>
-         <div class="fout-blok"><h1>Niet gevonden</h1><p>${actief().generatie === 1
+         <div class="fout-blok"><h1>Niet gevonden</h1><p>${!actief().hoofd
           ? `Deze aanval bestaat niet in ${esc(actief().label)}.` : 'Deze aanval staat niet in de lijst.'}</p>
           ${versieKnoppen(lijst, actief().sleutel)}</div>`;
     document.title = aanval ? `${aanval.naam} — Aanvallen` : 'Aanvallen';

@@ -53,14 +53,15 @@ export function versieKeuze() {
   try { return localStorage.getItem(VERSIE_SLEUTEL); } catch { return null; }
 }
 
-// De aanvallen en voorwerpen staan per generatie in een eigen lijst: Kristal in de hoofdlijst,
-// Rood/Blauw en Geel elk in `versies`. Een keuze voor Goud of Zilver valt op de hoofdlijst —
-// die spellen hebben dezelfde aanvallen en voorwerpen als Kristal.
+// De aanvallen en voorwerpen staan per spel in een eigen lijst: Kristal in de hoofdlijst,
+// Rood/Blauw, Geel en Goud/Zilver elk in `versies`. Goud en Zilver delen één lijst; `sleutels`
+// zegt welke keuzes (de knoppen Goud en Zilver in de dex) erop uitkomen.
 export function actieveVersie(data, veld, sleutel) {
-  const v = ((data && data.versies) || []).find((x) => x.sleutel === sleutel);
-  if (v) return { sleutel: v.sleutel, label: v.label, generatie: 1, lijst: v[veld] || [], bron: v };
+  const v = ((data && data.versies) || [])
+    .find((x) => x.sleutel === sleutel || (x.sleutels || []).includes(sleutel));
+  if (v) return { sleutel: v.sleutel, label: v.label, generatie: v.generatie || 1, hoofd: false, lijst: v[veld] || [], bron: v };
   const hoofd = (data && data.versie) || {};
-  return { sleutel: hoofd.sleutel, label: hoofd.label, generatie: 2, lijst: (data && data[veld]) || [], bron: data };
+  return { sleutel: hoofd.sleutel, label: hoofd.label, generatie: 2, hoofd: true, lijst: (data && data[veld]) || [], bron: data };
 }
 
 // Zoek iets op in de lijst van de gekozen versie: op zijn adres of zijn constante. Staat het
@@ -78,15 +79,18 @@ export function zoekIn(data, veld, sleutel, gezocht) {
   return null;
 }
 
-// De knoppen om tussen de versies te wisselen: eerst Gen 1, dan de hoofdversie. Zonder Gen 1
-// in de gegevens is er niets te kiezen en blijft het leeg.
+// De knoppen om tussen de versies te wisselen, in de volgorde waarin de spellen uitkwamen:
+// Rood/Blauw, Geel, Goud/Zilver, Kristal. Zonder andere versies in de gegevens is er niets te
+// kiezen en blijft het leeg.
 export function versieKnoppen(data, actief) {
   const versies = (data && data.versies) || [];
   if (!versies.length || !data.versie) return '';
   const knop = (v) => `<button class="wisselknop${v.sleutel === actief ? ' is-actief' : ''}"
       data-versie="${esc(v.sleutel)}" role="tab" aria-selected="${v.sleutel === actief}">${esc(v.label)}</button>`;
+  const gen1 = versies.filter((v) => (v.generatie || 1) === 1);
+  const gen2 = versies.filter((v) => (v.generatie || 1) !== 1);
   return `<div class="wissel wissel--klein" role="tablist" aria-label="Spelversie">
-      ${[...versies, data.versie].map(knop).join('')}
+      ${[...gen1, ...gen2, data.versie].map(knop).join('')}
     </div>`;
 }
 
