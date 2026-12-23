@@ -22,12 +22,72 @@ export function spriteHtml(dex, soort, bron, schaal, klasse = '') {
       background-position:-${x}px -${y}px;background-size:${bron.kolommen * zijde}px auto;"></span>`;
 }
 
-// Het kleine sprite naast een naam: altijd de eerste versie, want dat is het spel van deze dex
-// zelf. Een keuze voor Goud of Zilver elders op de pagina verandert daar niets aan — anders
-// zouden 251 lijstregels van uitvoering wisselen omdat je één sprite wilde vergelijken.
-export function kleinSprite(dex, soort) {
-  const bron = bronnenVan(dex)[0];
+// Het kleine sprite naast een naam: in de lijst altijd de eerste versie, want dat is het spel
+// van deze dex zelf. Een keuze voor Goud of Zilver elders op de pagina verandert daar niets aan
+// — anders zouden 251 lijstregels van uitvoering wisselen omdat je één sprite wilde vergelijken.
+//
+// Alleen waar je naar een Gen 1-versie kijkt (de evolutielijn, wie een Gen 1-aanval leert) geeft
+// de pagina die versie mee: daar hoort Rood/Blauw bij Rood/Blauw. Heeft een soort in die versie
+// geen sprite, dan valt hij terug op de eerste.
+export function kleinSprite(dex, soort, voorkeur) {
+  const eerste = bronnenVan(dex)[0];
+  const bron = voorkeur && (soort.vakken || {})[voorkeur.sleutel] !== undefined ? voorkeur : eerste;
   return bron ? spriteHtml(dex, soort, bron, 1, 'sprite--klein') : '';
+}
+
+// ---- Spelversie ----
+// Rood/Blauw, Geel, Kristal, Goud of Zilver: één keuze voor de hele site. Kies je op de dex
+// voor Geel en klik je door naar een aanval, dan hoort die pagina ook over Geel te gaan. Zonder
+// geheugen sprong hij bij elke klik terug naar Kristal — precies wanneer je aan het vergelijken
+// bent. `?versie=geel` in de URL wint (zo kun je een link delen) en wordt meteen onthouden.
+const VERSIE_SLEUTEL = 'dexsprite';
+
+export function zetVersie(sleutel) {
+  try { localStorage.setItem(VERSIE_SLEUTEL, sleutel); } catch { /* privémodus */ }
+  return sleutel;
+}
+
+export function versieKeuze() {
+  const p = new URLSearchParams(location.search);
+  if (p.get('versie')) return zetVersie(p.get('versie'));
+  try { return localStorage.getItem(VERSIE_SLEUTEL); } catch { return null; }
+}
+
+// De aanvallen en voorwerpen staan per generatie in een eigen lijst: Kristal in de hoofdlijst,
+// Rood/Blauw en Geel elk in `versies`. Een keuze voor Goud of Zilver valt op de hoofdlijst —
+// die spellen hebben dezelfde aanvallen en voorwerpen als Kristal.
+export function actieveVersie(data, veld, sleutel) {
+  const v = ((data && data.versies) || []).find((x) => x.sleutel === sleutel);
+  if (v) return { sleutel: v.sleutel, label: v.label, generatie: 1, lijst: v[veld] || [], bron: v };
+  const hoofd = (data && data.versie) || {};
+  return { sleutel: hoofd.sleutel, label: hoofd.label, generatie: 2, lijst: (data && data[veld]) || [], bron: data };
+}
+
+// Zoek iets op in de lijst van de gekozen versie: op zijn adres of zijn constante. Staat het
+// adres alleen in een andere versie (je wisselt op de pagina van een Gen 1-voorwerp naar
+// Kristal), dan via de constante van dat ding alsnog in de gekozen lijst.
+export function zoekIn(data, veld, sleutel, gezocht) {
+  const actief = actieveVersie(data, veld, sleutel);
+  const raak = (lijst) => lijst.find((x) => x.const === gezocht || x.pad === gezocht);
+  const hier = raak(actief.lijst);
+  if (hier) return hier;
+  for (const lijst of [data[veld] || [], ...((data.versies || []).map((v) => v[veld] || []))]) {
+    const elders = raak(lijst);
+    if (elders) return actief.lijst.find((x) => x.const === elders.const) || null;
+  }
+  return null;
+}
+
+// De knoppen om tussen de versies te wisselen: eerst Gen 1, dan de hoofdversie. Zonder Gen 1
+// in de gegevens is er niets te kiezen en blijft het leeg.
+export function versieKnoppen(data, actief) {
+  const versies = (data && data.versies) || [];
+  if (!versies.length || !data.versie) return '';
+  const knop = (v) => `<button class="wisselknop${v.sleutel === actief ? ' is-actief' : ''}"
+      data-versie="${esc(v.sleutel)}" role="tab" aria-selected="${v.sleutel === actief}">${esc(v.label)}</button>`;
+  return `<div class="wissel wissel--klein" role="tablist" aria-label="Spelversie">
+      ${[...versies, data.versie].map(knop).join('')}
+    </div>`;
 }
 
 // De typetags. De naam komt uit de vertaling (IJS, VUUR), de kleur uit het type-id van het spel
@@ -69,10 +129,10 @@ export const naamVoor = (iets, se) => (se && iets && iets.naamSe ? iets.naamSe :
 // Eén regel in een soortenlijst: sprite, nummer, naam en de typen. `bij` is wat er nog achter
 // mag (het level waarop een aanval geleerd wordt); met `metNummer: false` blijft het dexnummer
 // weg — op een aanvalspagina zegt het level meer dan het nummer.
-export function dexRegelHtml(dex, soort, { naam, href, bij = '', metNummer = true } = {}) {
+export function dexRegelHtml(dex, soort, { naam, href, bij = '', metNummer = true, bron = null } = {}) {
   const voor = metNummer ? nummer(soort.nr) : '';
   return `<a class="dexknop" href="${esc(href || `pokedex.html?nr=${soort.nr}`)}">
-      ${kleinSprite(dex, soort)}
+      ${kleinSprite(dex, soort, bron)}
       <span class="dexregel">
         ${voor || bij ? `<span class="dexnr">${voor}${bij
           ? `${voor ? ' ' : ''}<span class="dexbij">${esc(bij)}</span>` : ''}</span>` : ''}

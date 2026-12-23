@@ -175,8 +175,17 @@ function vervang(bestand, merk, inhoud) {
 
     // Het adres van elk ding staat in de gegevens zelf (`pad`); cms/pokedex.js heeft daar al
     // uitgezocht wat er moet gebeuren als twee dingen hetzelfde heten.
+    //
+    // Rood/Blauw en Geel hebben elk een eigen lijst (`versies`). Wat daar een ander adres heeft
+    // dan in Kristal — een voorwerp dat Kristal niet kent — krijgt hier ook een map. Hetzelfde
+    // adres in twee versies is één map: de pagina kiest zelf welke versie hij toont.
     const adressen = (lijst, wat) => lijst.map((x) => ({ slug: x.pad, titel: x.naam }))
       .filter((x) => x.slug || console.warn(`${wat}: "${x.titel}" heeft geen pad; overgeslagen`));
+    const metVersies = (data, veld) => {
+      const gezien = new Set();
+      return [data[veld] || [], ...(data.versies || []).map((v) => v[veld] || [])].flat()
+        .filter((x) => !x.pad || (!gezien.has(x.pad) && gezien.add(x.pad)));
+    };
     const gemaakt = [];
     if (pokedex) {
       gemaakt.push(['dex', schrijfAdressen('dex', 'pokedex.html',
@@ -184,11 +193,11 @@ function vervang(bestand, merk, inhoud) {
     }
     if (aanvallen) {
       gemaakt.push(['aanvallen', schrijfAdressen('aanvallen', 'aanvallen.html',
-        adressen(aanvallen.aanvallen, 'aanvallen'), 'Aanvallen')]);
+        adressen(metVersies(aanvallen, 'aanvallen'), 'aanvallen'), 'Aanvallen')]);
     }
     if (voorwerpen) {
       gemaakt.push(['voorwerpen', schrijfAdressen('voorwerpen', 'voorwerpen.html',
-        adressen(voorwerpen.voorwerpen, 'voorwerpen'), 'Voorwerpen')]);
+        adressen(metVersies(voorwerpen, 'voorwerpen'), 'voorwerpen'), 'Voorwerpen')]);
     }
     console.log('Eigen adressen: ' + gemaakt.map(([wat, n]) => `${n} ${wat}`).join(', ') + '.');
   }

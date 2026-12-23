@@ -4,7 +4,8 @@
 import { esc, markdown, laadSite } from './content.js';
 import { kopbalk, merknaam } from './kop.js';
 import { dexRegelHtml, laadDex, laadLijst, seActief, zetSe, naamVoor, dexUrl, aanvalUrl,
-  voorwerpUrl, gevraagd } from './dex.js';
+  voorwerpUrl, gevraagd, versieKeuze, zetVersie, actieveVersie, zoekIn, versieKnoppen,
+  bronnenVan } from './dex.js';
 
 kopbalk();
 
@@ -19,6 +20,10 @@ let dex = null;
 // De uitvoering geldt voor de hele site: kom je hier vanaf een pagina van de Speciale Editie,
 // dan staan de namen hier ook in die editie.
 let seAan = seActief();
+// Rood/Blauw, Geel of Kristal: dezelfde keuze als op de Pokédex. Gen 1 heeft een eigen lijst —
+// minder aanvallen, andere cijfers, en wie ze leert is daar een ander rijtje.
+let versieSleutel = versieKeuze();
+const actief = () => actieveVersie(lijst, 'aanvallen', versieSleutel);
 
 const typeHtml = (a) => (a.type
   ? `<span class="type type--${esc(a.type.soort)}">${esc(a.type.naam.toLowerCase())}</span>` : '');
@@ -28,7 +33,7 @@ const kracht = (a) => (a.kracht ? String(a.kracht) : '—');
 
 function lijstHtml(zoek) {
   const term = String(zoek || '').trim().toLowerCase();
-  const treffers = lijst.aanvallen.filter((a) => !term
+  const treffers = actief().lijst.filter((a) => !term
     || a.naam.toLowerCase().includes(term)
     || String(a.beschrijving || '').toLowerCase().includes(term)
     || (a.type && a.type.naam.toLowerCase().includes(term))
@@ -47,16 +52,23 @@ function lijstHtml(zoek) {
 // De soorten die een aanval leren, in dezelfde vorm als op de Pokédex zelf — maar zonder het
 // dexnummer: hier zegt het level meer. Ontbreken de dexgegevens, dan blijft het bij een naam met
 // een link, beter dan niets.
+//
+// In Gen 1 staat elke soort er zoals hij in die versie is: met het Gen 1-sprite, de naam uit
+// die vertaling en zijn typen van toen (MAGNEMITE was nog geen STAAL).
 function monsterlijst(wie, metLevel) {
   if (!wie || !wie.length) return '';
+  const v = actief();
+  const bron = v.generatie === 1 ? bronnenVan(dex).find((b) => b.sleutel === v.sleutel) : null;
   return `<div class="dexlijst">${wie.map((m) => {
     const soort = dex && dex.soorten.find((s) => s.nr === m.nr);
     if (!soort) return `<a class="dexknop" href="pokedex.html?nr=${m.nr}"><span class="dexregel">
         <span class="dexnaam">${esc(m.naam)}</span></span></a>`;
-    return dexRegelHtml(dex, soort, {
-      naam: naamVoor(soort, seAan),
+    const gen1 = v.generatie === 1 && (soort.gen1 || {})[v.sleutel];
+    return dexRegelHtml(dex, gen1 ? { ...soort, typen: gen1.typen } : soort, {
+      naam: gen1 ? m.naam : naamVoor(soort, seAan),
       href: dexUrl(soort, seAan),
       metNummer: false,
+      bron,
       bij: metLevel && m.level ? (m.level === 1 ? 'start' : `lv. ${m.level}`) : '',
     });
   }).join('')}</div>`;
@@ -76,8 +88,9 @@ function detailHtml(a) {
   const tmhm = (a.tmhm || []).map((t) => `<a class="tmknop"
       href="${voorwerpUrl(t, seAan)}">${esc(t.naam)}</a>`).join('');
 
-  // Wisselen van uitvoering: de aanval heet in beide hetzelfde, de soorten eronder niet.
-  const wissel = dex && dex.seNamen ? `<div class="wissel wissel--klein" role="tablist"
+  // Wisselen van uitvoering: de aanval heet in beide hetzelfde, de soorten eronder niet. Alleen
+  // bij Kristal: de Speciale Editie is een uitvoering van Kristal, niet van Rood/Blauw.
+  const wissel = dex && dex.seNamen && actief().generatie !== 1 ? `<div class="wissel wissel--klein" role="tablist"
       aria-label="Uitvoering">
       <button class="wisselknop${seAan ? '' : ' is-actief'}" data-se="0" role="tab"
         aria-selected="${!seAan}">${esc(dex.spel)}</button>
@@ -89,6 +102,7 @@ function detailHtml(a) {
     <div class="dexkop">
       <h1>${esc(a.naam)}</h1>
       <p class="dextypen">${typeHtml(a)}${tmhm ? `<span class="tmhm">${tmhm}</span>` : ''}</p>
+      ${versieKnoppen(lijst, actief().sleutel)}
       ${wissel}
     </div>
 
@@ -104,7 +118,7 @@ function detailHtml(a) {
       </section>` : ''}
 
       ${(a.viaTmhm || []).length ? `<section class="blok blok--breed">
-        <h2>Via ${tmhm ? 'TM of HM' : 'een leraar'}</h2>
+        <h2>Via ${tmhm ? 'TM of VM' : 'een leraar'}</h2>
         ${monsterlijst(a.viaTmhm, false)}
       </section>` : ''}
 
@@ -118,14 +132,16 @@ function detailHtml(a) {
 function teken() {
   const gekozen = gevraagd('a');
   if (gekozen) {
-    const aanval = lijst.aanvallen.find((a) => a.const === gekozen || a.pad === gekozen);
+    const aanval = zoekIn(lijst, 'aanvallen', versieSleutel, gekozen);
+    // Bestaat de aanval niet in de gekozen versie (een Gen 2-aanval terwijl je op Geel staat),
+    // dan zeggen we dat — met de knoppen erbij, zodat je terug kunt.
     $('pagina').innerHTML = aanval ? detailHtml(aanval)
       : `<a class="terug" href="aanvallen.html">← Alle aanvallen</a>
-         <div class="fout-blok"><h1>Niet gevonden</h1><p>Deze aanval staat niet in de lijst.</p></div>`;
+         <div class="fout-blok"><h1>Niet gevonden</h1><p>${actief().generatie === 1
+          ? `Deze aanval bestaat niet in ${esc(actief().label)}.` : 'Deze aanval staat niet in de lijst.'}</p>
+          ${versieKnoppen(lijst, actief().sleutel)}</div>`;
     document.title = aanval ? `${aanval.naam} — Aanvallen` : 'Aanvallen';
-    for (const knop of document.querySelectorAll('[data-se]')) {
-      knop.onclick = () => { seAan = zetSe(knop.dataset.se === '1'); teken(); };
-    }
+    knoppenAan();
     return;
   }
 
@@ -135,12 +151,30 @@ function teken() {
     <div class="dexbalk">
       <input id="zoek" type="search" placeholder="Zoek op naam, type of beschrijving" value="${esc(zoek)}"
              aria-label="Zoek een aanval">
+      ${versieKnoppen(lijst, actief().sleutel)}
     </div>
     <div id="lijst">${lijstHtml(zoek)}</div>`;
   const veld = $('zoek');
   if (veld) {
     veld.oninput = () => { $('lijst').innerHTML = lijstHtml(veld.value); };
     if (zoek) { veld.focus(); veld.setSelectionRange(zoek.length, zoek.length); }
+  }
+  knoppenAan();
+}
+
+// De knoppen voor de uitvoering (Speciale Editie) en de spelversie. Na een wissel blijft wat je
+// in het zoekveld had getypt staan.
+function knoppenAan() {
+  for (const knop of document.querySelectorAll('[data-se]')) {
+    knop.onclick = () => { seAan = zetSe(knop.dataset.se === '1'); teken(); };
+  }
+  for (const knop of document.querySelectorAll('[data-versie]')) {
+    knop.onclick = () => {
+      versieSleutel = zetVersie(knop.dataset.versie);
+      const term = $('zoek') ? $('zoek').value : '';
+      teken();
+      if (term && $('zoek')) { $('zoek').value = term; $('lijst').innerHTML = lijstHtml(term); }
+    };
   }
 }
 

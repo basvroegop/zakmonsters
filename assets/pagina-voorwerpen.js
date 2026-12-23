@@ -3,7 +3,8 @@
 
 import { esc, markdown, laadSite } from './content.js';
 import { kopbalk, merknaam } from './kop.js';
-import { seActief, zetSe, aanvalUrl, voorwerpUrl, gevraagd, laadLijst } from './dex.js';
+import { seActief, zetSe, aanvalUrl, voorwerpUrl, gevraagd, laadLijst, versieKeuze, zetVersie,
+  actieveVersie, zoekIn, versieKnoppen } from './dex.js';
 
 kopbalk();
 
@@ -17,6 +18,11 @@ let zak = '';   // lege waarde = alle zakken
 // De Speciale Editie vertaalt ook de plaatsnamen (GOLDENROD CITY wordt GULDEN ROEDESTAD). De
 // keuze is dezelfde als op de andere pagina's: kom je hier vanuit de editie, dan staat hij aan.
 let seAan = seActief();
+// Rood/Blauw, Geel of Kristal: dezelfde keuze als op de Pokédex. Gen 1 heeft een eigen lijst met
+// eigen prijzen, winkels en vindplaatsen — en TM01 is daar een andere TM.
+let versieSleutel = versieKeuze();
+const actief = () => actieveVersie(dex, 'voorwerpen', versieSleutel);
+const isGen1 = () => actief().generatie === 1;
 
 // Wat er van dit voorwerp getoond wordt: de gewone uitvoering, of die van de editie waar hij
 // eigen namen heeft.
@@ -32,18 +38,19 @@ const ZAKLABELS = {
   ITEM: 'Algemeen',
   KEY_ITEM: 'Belangrijk',
   BALL: 'Ballen',
-  TM_HM: "TM's en HM's",
+  TM_HM: "TM's en VM's",
 };
-const zakLabel = (sleutel) => ZAKLABELS[sleutel] || (dex.zakken || {})[sleutel] || sleutel;
+const zakLabel = (sleutel) => ZAKLABELS[sleutel] || (actief().bron.zakken || {})[sleutel] || sleutel;
 
 function knoppenbalk(zoek) {
   // De zakken uit het spel zijn meteen het filter: BALLENZAK, TM-ZAK, … Alleen zakken die in
   // deze vertaling ook echt voorwerpen hebben, krijgen een knop.
-  const aanwezig = Object.entries(dex.zakken || {})
-    .filter(([sleutel]) => dex.voorwerpen.some((v) => v.zak === sleutel));
+  const aanwezig = Object.entries(actief().bron.zakken || {})
+    .filter(([sleutel]) => actief().lijst.some((v) => v.zak === sleutel));
   return `<div class="dexbalk">
       <input id="zoek" type="search" placeholder="Zoek op naam of beschrijving" value="${esc(zoek || '')}"
              aria-label="Zoek een voorwerp">
+      ${versieKnoppen(dex, actief().sleutel)}
       ${aanwezig.length > 1 ? `<div class="wissel wissel--klein" role="tablist" aria-label="Zak">
         <button class="wisselknop${zak ? '' : ' is-actief'}" data-zak="" role="tab"
           aria-selected="${!zak}">Alles</button>
@@ -96,8 +103,9 @@ function detailHtml(voorwerp) {
   const plekken = v.vindplaatsen || [];
   const teVinden = plekken.filter((p) => p.soort !== 'gekregen');
   const teKrijgen = plekken.filter((p) => p.soort === 'gekregen');
-  // Alleen een knopje als deze editie voor dít voorwerp ook echt iets anders schrijft.
-  const wissel = dex.seNamen && voorwerp.se ? `<div class="wissel wissel--klein" role="tablist"
+  // Alleen een knopje als deze editie voor dít voorwerp ook echt iets anders schrijft — en alleen
+  // bij Kristal: de Speciale Editie is een uitvoering van Kristal.
+  const wissel = dex.seNamen && voorwerp.se && !isGen1() ? `<div class="wissel wissel--klein" role="tablist"
       aria-label="Uitvoering">
       <button class="wisselknop${seAan ? '' : ' is-actief'}" data-se="0" role="tab"
         aria-selected="${!seAan}">${esc(dex.spel)}</button>
@@ -112,14 +120,15 @@ function detailHtml(voorwerp) {
         ${v.zak ? `<span class="type">${esc(zakLabel(v.zak))}</span>` : ''}
         ${v.prijs ? `<span class="voorwerpprijs">${geld(v.prijs)}</span>` : ''}
       </p>
+      ${versieKnoppen(dex, actief().sleutel)}
       ${wissel}
     </div>
     <div class="dexdetail">
-      <section class="blok blok--breed">
+      ${v.leert || v.beschrijving ? `<section class="blok blok--breed">
         ${v.leert
           ? leertHtml(v)
-          : (v.beschrijving ? `<p class="aanvaltekst">${esc(v.beschrijving)}</p>` : '')}
-      </section>
+          : `<p class="aanvaltekst">${esc(v.beschrijving)}</p>`}
+      </section>` : ''}
       ${winkels ? `<section class="blok blok--breed">
         <h2>Te koop</h2>
         ${winkellijst(v)}
@@ -141,7 +150,7 @@ function detailHtml(voorwerp) {
 
 function lijstHtml(zoek) {
   const term = String(zoek || '').trim().toLowerCase();
-  const treffers = dex.voorwerpen.filter((v) => (!zak || v.zak === zak) && (!term
+  const treffers = actief().lijst.filter((v) => (!zak || v.zak === zak) && (!term
     || v.naam.toLowerCase().includes(term)
     || String(v.beschrijving || '').toLowerCase().includes(term)
     || String(v.leert || '').toLowerCase().includes(term)
@@ -159,15 +168,30 @@ function knoppenAan() {
       teken();
     };
   }
+  // Van spelversie wisselen. Een zakfilter dat in de andere versie niet bestaat, valt terug op
+  // alles; wat je in het zoekveld had getypt blijft staan.
+  for (const knop of document.querySelectorAll('[data-versie]')) {
+    knop.onclick = () => {
+      versieSleutel = zetVersie(knop.dataset.versie);
+      if (zak && !actief().lijst.some((v) => v.zak === zak)) zak = '';
+      const term = $('zoek') ? $('zoek').value : '';
+      teken();
+      if (term && $('zoek')) { $('zoek').value = term; $('lijst').innerHTML = lijstHtml(term); }
+    };
+  }
 }
 
 function teken() {
   const gekozen = gevraagd('v');
   if (gekozen) {
-    const voorwerp = dex.voorwerpen.find((v) => v.const === gekozen || v.pad === gekozen);
+    const voorwerp = zoekIn(dex, 'voorwerpen', versieSleutel, gekozen);
+    // Bestaat het voorwerp niet in de gekozen versie (een Gen 2-bes terwijl je op Rood/Blauw
+    // staat), dan zeggen we dat — met de knoppen erbij, zodat je terug kunt.
     $('pagina').innerHTML = voorwerp ? detailHtml(voorwerp)
       : `<a class="terug" href="voorwerpen.html">← Alle voorwerpen</a>
-         <div class="fout-blok"><h1>Niet gevonden</h1><p>Dit voorwerp staat niet in de lijst.</p></div>`;
+         <div class="fout-blok"><h1>Niet gevonden</h1><p>${isGen1()
+          ? `Dit voorwerp bestaat niet in ${esc(actief().label)}.` : 'Dit voorwerp staat niet in de lijst.'}</p>
+          ${versieKnoppen(dex, actief().sleutel)}</div>`;
     document.title = voorwerp ? `${voorwerp.naam} — Voorwerpen` : 'Voorwerpen';
     // Ook op deze pagina staat een knopje voor de editie; de rest van de knoppen hoort bij de
     // lijst en komt hieronder.
