@@ -58,8 +58,16 @@ function gekozenBron(s) {
 function versieVan(s, bron) {
   const g = bron && bron.generatie === 1 && s.gen1 && s.gen1[bron.sleutel];
   if (!g) {
+    // Goud en Zilver: waar ze van Kristal afwijken, staat dat in `perVersie` — de levelaanvallen
+    // helemaal, de TM's en VM's als rijtje aanvallen uit de lijst van Kristal.
+    const eigen = ((s.perVersie || {})[bron ? bron.sleutel : '']) || {};
+    const tmhm = eigen.tmhm
+      ? eigen.tmhm.map((c) => (s.tmhm || []).find((t) => t.aanval === c)
+          || { aanval: c, naam: String(c).replace(/_/g, ' '), bron: '' })
+        .sort((a, b) => a.bron.localeCompare(b.bron, 'nl'))
+      : s.tmhm || [];
     return { gen1: false, sleutel: bron ? bron.sleutel : '', stats: s.stats, typen: s.typen,
-      aanvallen: s.aanvallen || [], tmhm: s.tmhm || [], statLabels: dex.statLabels || {} };
+      aanvallen: eigen.aanvallen || s.aanvallen || [], tmhm, statLabels: dex.statLabels || {} };
   }
   const tabel = (dex.gen1 || {})[bron.sleutel] || {};
   const aanval = (c) => (tabel.aanvallen || {})[c] || { naam: String(c).replace(/_/g, ' ') };
@@ -207,6 +215,8 @@ const MANIEREN = [
   ['hengel', 'Met een hengel'],
   ['boom', 'Uit een boom (hoofdstoot)'],
   ['zwerm', 'Bij een zwerm'],
+  ['zwerft', 'Zwerft rond'],
+  ['eenmalig', 'Eén keer te vangen'],
   ['cadeau', 'Krijg je van iemand'],
   ['ruil', 'In ruil voor'],
 ];
@@ -219,13 +229,19 @@ const versieLabel = (sleutel) => ((bronnen().find((b) => b.sleutel === sleutel) 
 const opsomming = (lijst) => (lijst.length < 2 ? (lijst[0] || '')
   : `${lijst.slice(0, -1).join(', ')} en ${lijst[lijst.length - 1]}`);
 
-function vindplaatsenHtml(s) {
-  const plekken = s.vindplaatsen || [];
+// Per spel: alleen de plekken uit het spel dat je gekozen hebt. Rood en Blauw delen een knop;
+// daar staat bij een plek die maar in één van de twee zit "alleen Rood" of "alleen Blauw".
+function vindplaatsenHtml(s, versie) {
+  const g = versie.gen1 ? ((s.gen1 || {})[versie.sleutel] || {}) : null;
+  const plekken = g ? (g.vindplaatsen || [])
+    : (s.vindplaatsen || []).filter((p) => !(p.versies || []).length || p.versies.includes(versie.sleutel));
   // Alleen in bepaalde versies te krijgen? Dat hoort bovenaan te staan, niet per regel — het
   // gaat over het beestje, niet over die ene plek.
-  const alleen = (s.inVersies || []).length
-    ? `<p class="dexalleen">Alleen in ${esc(opsomming(s.inVersies.map(versieLabel)))}</p>` : '';
+  const alleenIn = g ? (g.alleenIn || []) : (s.inVersies || []).map(versieLabel);
+  const alleen = alleenIn.length ? `<p class="dexalleen">Alleen in ${esc(opsomming(alleenIn))}</p>` : '';
   if (!plekken.length) {
+    // Niet in dit spel: dan is "alleen in …" het hele antwoord.
+    if (!g && (s.inVersies || []).length && !s.inVersies.includes(versie.sleutel)) return alleen;
     // Geen enkele plek: dan komt hij uit een ei of uit een evolutie, en dat staat al in het
     // evolutieblok. Beter dat zeggen dan een leeg kopje tonen.
     return alleen ? `${alleen}<p class="uitleg">Niet in het wild te vangen.</p>` : '';
@@ -234,8 +250,9 @@ function vindplaatsenHtml(s) {
     const van = plekken.filter((p) => p.soort === sleutel);
     if (!van.length) return '';
     const delen = van.map((p) => {
-      const bij = [p.tijd, (p.versies || []).length ? `alleen ${opsomming(p.versies.map(versieLabel))}` : '']
-        .filter(Boolean).join(', ');
+      const variant = (p.alleen || []).length && p.alleen.join() !== alleenIn.join()
+        ? `alleen ${opsomming(p.alleen)}` : '';
+      const bij = [p.tijd, variant].filter(Boolean).join(', ');
       return `<li>${esc(p.locatie)}${bij ? ` <span class="dexmeta">${esc(bij)}</span>` : ''}</li>`;
     });
     return `<div class="vindwijze">
@@ -359,9 +376,8 @@ function detailHtml(s) {
       </tbody></table>`
     : '<p class="uitleg">Geen aanvallen door levelen.</p>';
 
-  // De vindplaatsen gaan over Johto en Kanto in Gen 2. Bij Rood/Blauw of Geel zouden ze de
-  // verkeerde kaart beschrijven, dus dan laten we het blok weg.
-  const vindplaatsen = versie.gen1 ? '' : vindplaatsenHtml(s);
+  // Waar je hem vindt in het gekozen spel.
+  const vindplaatsen = vindplaatsenHtml(s, versie);
 
   return `<a class="terug" href="pokedex.html${seAan ? '?se=1' : ''}">← Alle Pokémon</a>
     <div class="dexboven">
