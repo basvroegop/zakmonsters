@@ -8,15 +8,15 @@
       "projecten": [
         "rood",
         "geel",
-        "pokemon-ruilkaartspel"
+        "pokemon-ruilkaartspel",
+        "pokemon-pinball"
       ]
     },
     {
       "titel": "Generatie 2",
       "projecten": [
         "goud-zilver",
-        "kristal",
-        "pokemon-pinball"
+        "kristal"
       ]
     }
   ],
